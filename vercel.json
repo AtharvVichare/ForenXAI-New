@@ -9,19 +9,7 @@
     },
     "backend": {
       "root": "backend",
-      "framework": "express",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "forensic-engine",
-          "format": "url",
-          "env": "FORENSIC_ENGINE_URL"
-        }
-      ]
-    },
-    "forensic-engine": {
-      "root": "forensic-engine",
-      "framework": "fastapi"
+      "framework": "express"
     }
   },
   "rewrites": [
