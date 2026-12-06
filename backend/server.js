@@ -6,6 +6,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import path from 'path';
 import http from 'http';
+import https from 'https';
 import fs from 'fs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -17,6 +18,17 @@ const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT || 3000;
 const PYTHON_PORT = Number(process.env.FORENSIC_ENGINE_PORT || 5050);
+const FORENSIC_ENGINE_URL = process.env.FORENSIC_ENGINE_URL?.trim() || '';
+
+function getForensicEngineUrl(targetPath) {
+  if (FORENSIC_ENGINE_URL) {
+    const base = FORENSIC_ENGINE_URL.endsWith('/')
+      ? FORENSIC_ENGINE_URL
+      : `${FORENSIC_ENGINE_URL}/`;
+    return new URL(targetPath.replace(/^\//, ''), base);
+  }
+  return new URL(targetPath, `http://127.0.0.1:${PYTHON_PORT}`);
+}
 
 // Project paths
 const PROJECT_ROOT = process.env.PROJECT_ROOT || path.resolve(__dirname, '..');
@@ -39,20 +51,20 @@ let engineIsReady = false;
 
 // Check whether the Python forensic engine is responding
 function isEngineRunning() {
+  const healthUrl = getForensicEngineUrl('/health');
+  const transport = healthUrl.protocol === 'https:' ? https : http;
+
   return new Promise((resolve) => {
-    const req = http.get(
-      `http://127.0.0.1:${PYTHON_PORT}/health`,
-      (res) => {
-        const ok = res.statusCode === 200;
+    const req = transport.get(healthUrl, (res) => {
+      const ok = res.statusCode === 200;
 
-        if (ok) {
-          engineIsReady = true;
-        }
-
-        res.resume();
-        resolve(ok);
+      if (ok) {
+        engineIsReady = true;
       }
-    );
+
+      res.resume();
+      resolve(ok);
+    });
 
     req.on('error', () => {
       engineIsReady = false;
@@ -72,6 +84,11 @@ async function ensureForensicEngine() {
   if (await isEngineRunning()) {
     engineIsReady = true;
     return true;
+  }
+
+  if (FORENSIC_ENGINE_URL) {
+    engineIsReady = false;
+    return false;
   }
 
   engineIsReady = false;
@@ -158,10 +175,12 @@ async function ensureForensicEngine() {
   return false;
 }
 
-// Start the engine when this server starts
-ensureForensicEngine().catch((err) => {
-  console.error('[ForenXAI] Startup error:', err.message);
-});
+// Start the local engine when running outside Vercel Services
+if (!FORENSIC_ENGINE_URL) {
+  ensureForensicEngine().catch((err) => {
+    console.error('[ForenXAI] Startup error:', err.message);
+  });
+}
 
 // Enable CORS
 app.use(cors());
@@ -202,17 +221,21 @@ async function proxyToForensicEngine(req, res, targetPath) {
     }
   }
 
-  forwardHeaders.host = `127.0.0.1:${PYTHON_PORT}`;
+  const targetUrl = getForensicEngineUrl(targetPath);
+  const transport = targetUrl.protocol === 'https:' ? https : http;
+
+  forwardHeaders.host = targetUrl.host;
 
   const options = {
-    hostname: '127.0.0.1',
-    port: PYTHON_PORT,
-    path: targetPath,
+    protocol: targetUrl.protocol,
+    hostname: targetUrl.hostname,
+    port: targetUrl.port || (targetUrl.protocol === 'https:' ? 443 : 80),
+    path: `${targetUrl.pathname}${targetUrl.search}`,
     method: req.method,
     headers: forwardHeaders,
   };
 
-  const proxyReq = http.request(options, (proxyRes) => {
+  const proxyReq = transport.request(options, (proxyRes) => {
     const responseHeaders = {};
 
     for (const [key, value] of Object.entries(proxyRes.headers)) {
