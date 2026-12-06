@@ -13,6 +13,7 @@ the active detection flow.
 Model outputs are statistical evidence, not definitive forensic proof.
 """
 
+import os
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -28,6 +29,8 @@ from torchvision import transforms
 # ==========================================================
 # CONFIGURATION
 # ==========================================================
+
+AI_DETECTION_THRESHOLD = float(os.getenv("AI_DETECTION_THRESHOLD", "0.30"))
 
 MODEL_ID = "umm-maybe/AI-image-detector"
 FACE_MODEL_ID = "SadraCoding/SDXL-Deepfake-Detector"
@@ -464,6 +467,8 @@ def get_face_detector():
 def create_image_crops(image: Image.Image) -> List[Image.Image]:
     image = image.convert("RGB")
     width, height = image.size
+    # Return full image for fast, responsive inference without CPU timeouts
+    return [image]
 
     crop_width = max(1, min(int(width * 0.75), width))
     crop_height = max(1, min(int(height * 0.75), height))
@@ -714,7 +719,7 @@ def detect_ai_generated_image(
     ensemble_ai = max(0.0, min(1.0, float(ensemble_ai)))
     ensemble_human = 1.0 - ensemble_ai
 
-    if ensemble_ai >= 0.5:
+    if ensemble_ai >= AI_DETECTION_THRESHOLD:
         prediction = "artificial"
     else:
         prediction = "human"

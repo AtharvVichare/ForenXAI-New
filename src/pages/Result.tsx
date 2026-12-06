@@ -117,16 +117,16 @@ export const Result: React.FC<ResultProps> = ({
      FINAL CLASSIFICATION
      
      IMPORTANT:
-     The percentage is the source of truth.
+     The percentage is the source of truth with a 30% threshold.
      Judge classification is NOT used here because it can
      conflict with the numerical AI score.
      ========================================================= */
 
   const isAiGenerated =
-    aiLikelihood !== null && aiLikelihood >= 50;
+    aiLikelihood !== null && aiLikelihood >= 30;
 
   const isHumanGenerated =
-    aiLikelihood !== null && aiLikelihood < 50;
+    aiLikelihood !== null && aiLikelihood < 30;
 
   const classification =
     aiLikelihood === null
@@ -185,7 +185,7 @@ export const Result: React.FC<ResultProps> = ({
           ? 'Unavailable'
           : aiLikelihood >= 60
             ? 'Elevated'
-            : aiLikelihood >= 40
+            : aiLikelihood >= 30
               ? 'Moderate'
               : 'Low',
       description:
@@ -527,8 +527,8 @@ Note: This is an AI-assisted forensic assessment and not conclusive proof.`;
                 {aiLikelihood === null
                   ? 'A reliable classification could not be calculated from the available model results.'
                   : isAiGenerated
-                    ? 'The forensic analysis shows a higher AI-generation likelihood than human likelihood.'
-                    : 'The forensic analysis shows a higher human likelihood than AI-generation likelihood.'}
+                    ? 'The forensic analysis shows an AI-generation likelihood meeting or exceeding the detection threshold (30%).'
+                    : 'The forensic analysis shows an AI-generation likelihood below the detection threshold (30%).'}
               </p>
 
               {/* DISCLAIMER */}

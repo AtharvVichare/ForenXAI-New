@@ -1,0 +1,9 @@
+forensic-engine/
+venv/
+.venv/
+node_modules/
+dist/
+.env
+.env.*
+backend/
+server.ts

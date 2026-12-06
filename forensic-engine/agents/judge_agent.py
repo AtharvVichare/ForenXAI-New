@@ -1,6 +1,9 @@
 
+import os
 from typing import List
 from agents.state import ForensicDebateState, JudgeResult
+
+AI_VERDICT_THRESHOLD = float(os.getenv("AI_DETECTION_THRESHOLD", "0.30"))
 
 
 def classify_ai_probability(
@@ -25,16 +28,16 @@ def classify_ai_probability(
     ai_percentage = round(ai_score * 100, 2)
     human_percentage = round((1 - ai_score) * 100, 2)
 
-    if ai_score >= 0.80:
+    if ai_score >= 0.70:
         classification = "Likely AI"
         confidence = "Medium"
-    elif ai_score >= 0.50:
+    elif ai_score >= AI_VERDICT_THRESHOLD:
         classification = "AI Detected"
         confidence = "Low"
-    elif ai_score >= 0.40:
+    elif ai_score >= (AI_VERDICT_THRESHOLD * 0.65):
         classification = "Uncertain"
         confidence = "Low"
-    elif ai_score >= 0.20:
+    elif ai_score >= (AI_VERDICT_THRESHOLD * 0.35):
         classification = "Possibly Human"
         confidence = "Low"
     else:
@@ -152,7 +155,7 @@ def run_judge_assessment(
         print("=======================================\n")
 
         # Record AI evidence supporting the AI-generated verdict.
-        if ai_artificial_score is not None and ai_artificial_score >= 0.50:
+        if ai_artificial_score is not None and ai_artificial_score >= AI_VERDICT_THRESHOLD:
             evidence_id = ai_item.get("evidence_id")
             if evidence_id:
                 supporting_evidence_ids.append(evidence_id)
@@ -185,7 +188,8 @@ def run_judge_assessment(
     classification = classification_result["classification"]
     confidence = classification_result["confidence"]
 
-    # 7. Determine Judge assessment using the 50% threshold
+    # 7. Determine Judge assessment using configured threshold
+    threshold_pct = int(round(AI_VERDICT_THRESHOLD * 100))
     if ai_artificial_score is None:
         assessment = "UNCERTAIN"
         reasoning = (
@@ -193,12 +197,12 @@ def run_judge_assessment(
             "A classification cannot be established."
         )
 
-    elif ai_artificial_score >= 0.50:
+    elif ai_artificial_score >= AI_VERDICT_THRESHOLD:
         assessment = "FAKE"
         reasoning = (
             f"The combined AI detector score is "
             f"{ai_artificial_score * 100:.2f}%. "
-            "Because the score is at least 50%, the image is classified "
+            f"Because the score is at least {threshold_pct}%, the image is classified "
             "as AI-generated under the configured decision rule. "
             "This is a model-based classification, not conclusive proof."
         )
@@ -208,7 +212,7 @@ def run_judge_assessment(
         reasoning = (
             f"The combined AI detector score is "
             f"{ai_artificial_score * 100:.2f}%. "
-            "Because the score is below 50%, the image is classified "
+            f"Because the score is below {threshold_pct}%, the image is classified "
             "as showing a human-origin signal under the configured "
             "decision rule. This does not prove authenticity."
         )

@@ -1,26 +1,35 @@
 
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import crypto from 'crypto';
 import path from 'path';
 import http from 'http';
+import fs from 'fs';
 import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 
 export const app = express();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT || 3000;
 const PYTHON_PORT = Number(process.env.FORENSIC_ENGINE_PORT || 5050);
 
 // Project paths
-const PROJECT_ROOT = 'D:\\ForenXAI3';
+const PROJECT_ROOT = process.env.PROJECT_ROOT || path.resolve(__dirname, '..');
 const FORENSIC_ENGINE_DIR = path.join(PROJECT_ROOT, 'forensic-engine');
-const PYTHON_EXECUTABLE = path.join(
-  PROJECT_ROOT,
-  '.venv',
-  'Scripts',
-  'python.exe'
-);
+
+const defaultVenvPython =
+  process.platform === 'win32'
+    ? path.join(PROJECT_ROOT, '.venv', 'Scripts', 'python.exe')
+    : path.join(PROJECT_ROOT, '.venv', 'bin', 'python');
+
+const PYTHON_EXECUTABLE =
+  process.env.PYTHON_EXECUTABLE ||
+  (fs.existsSync(defaultVenvPython) ? defaultVenvPython : 'python');
 
 const PYTHON_PATH = FORENSIC_ENGINE_DIR;
 
