@@ -48,11 +48,13 @@ const PYTHON_PATH = FORENSIC_ENGINE_DIR;
 let pythonProcess = null;
 let isSpawning = false;
 let engineIsReady = false;
+let lastEngineError = null;
 
 // Check whether the Python forensic engine is responding
 function isEngineRunning() {
   const healthUrl = getForensicEngineUrl('/health');
   const transport = healthUrl.protocol === 'https:' ? https : http;
+  const timeoutMs = FORENSIC_ENGINE_URL ? 10000 : 1500;
 
   return new Promise((resolve) => {
     const req = transport.get(healthUrl, (res) => {
@@ -60,20 +62,26 @@ function isEngineRunning() {
 
       if (ok) {
         engineIsReady = true;
+        lastEngineError = null;
+      } else {
+        engineIsReady = false;
+        lastEngineError = `HTTP ${res.statusCode} from ${healthUrl.origin}/health`;
       }
 
       res.resume();
       resolve(ok);
     });
 
-    req.on('error', () => {
+    req.on('error', (err) => {
       engineIsReady = false;
+      lastEngineError = err.message;
       resolve(false);
     });
 
-    req.setTimeout(1500, () => {
+    req.setTimeout(timeoutMs, () => {
       req.destroy();
       engineIsReady = false;
+      lastEngineError = `Timed out after ${timeoutMs}ms reaching ${healthUrl.origin}/health`;
       resolve(false);
     });
   });
@@ -199,13 +207,13 @@ const HOP_BY_HOP_HEADERS = new Set([
 
 // Proxy requests to the Python forensic engine
 async function proxyToForensicEngine(req, res, targetPath) {
-  if (!(await isEngineRunning())) {
+  if (!FORENSIC_ENGINE_URL && !(await isEngineRunning())) {
     const ready = await ensureForensicEngine();
 
     if (!ready) {
       return res.status(503).json({
         error: 'Forensic engine service unavailable',
-        detail: 'The Python forensic engine failed to start or respond.',
+        detail: lastEngineError || 'The Python forensic engine failed to start or respond.',
       });
     }
   }
@@ -386,6 +394,8 @@ app.get('/api/health', async (req, res) => {
     status: healthy ? 'ok' : 'degraded',
     service: 'ForenXAI Backend',
     pythonEngine: healthy ? 'connected' : 'unavailable',
+    engineMode: FORENSIC_ENGINE_URL ? 'remote' : 'local',
+    ...(healthy ? {} : { detail: lastEngineError }),
   });
 });
 
